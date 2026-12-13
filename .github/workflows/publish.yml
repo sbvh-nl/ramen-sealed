@@ -1,9 +1,12 @@
 name: publish
 # "Sealed in a public release"
-# 「[Opus 5.5] ramen's release pushes each tree of its master here, sealed for the machines」
-# 「[Opus 5.5] that serve ramen, as the one commit of the branch incoming. It is put on built-main」
-# 「[Opus 5.5] as mycelia asks for it (Ground-Institute/mycelia stands.d, seal.d): the tree, then」
-# 「[Opus 5.5] head naming its commit; the newest ten trees are kept.」
+# 「[Opus 5.5] ramen's release pushes each tree it builds here, sealed for the machines that serve」
+# 「[Opus 5.5] ramen, as the one commit of the branch incoming: master's for built-main, a pull」
+# 「[Opus 5.5] request's for built-pull-<number>, as the file release names it. It is put there as」
+# 「[Opus 5.5] mycelia asks for it (Ground-Institute/mycelia stands.d, seal.d): the tree, then head」
+# 「[Opus 5.5] naming its commit; the newest ten trees of a release are kept. A pull request that」
+# 「[Opus 5.5] closed is pushed as the file closed, and its release goes, so mycelia, finding no」
+# 「[Opus 5.5] head there, follows main again.」
 on:
   push:
     branches: [incoming]
@@ -13,26 +16,39 @@ concurrency:
   group: publish
   cancel-in-progress: false
 jobs:
-  built-main:
+  built:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: incoming
+          ref: ${{ github.sha }}
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
+          release=built-main
+          [ -f release ] && release=$(tr -d '[:space:]' < release)
+          case "$release" in
+            built-main) ;;
+            built-pull-[1-9]*) [ -z "$(printf '%s' "${release#built-pull-}" | tr -d 0-9)" ] || { echo "publish: $release is no release"; exit 1; } ;;
+            *) echo "publish: $release is no release"; exit 1 ;;
+          esac
+          if [ -f closed ]; then
+            [ "$release" != built-main ] || { echo "publish: built-main does not close"; exit 1; }
+            gh release delete "$release" --yes --cleanup-tag 2>/dev/null || true
+            echo "publish: $release closed, and is gone"
+            exit 0
+          fi
           commit=$(tr -d '[:space:]' < head)
           tree=$(ls ./*-"$commit".tar.gz.sealed)
           [ "$(head -c 16 "$tree")" = "mycelia sealed 1" ] || { echo "publish: $tree is not a sealed tree"; exit 1; }
-          gh release view built-main >/dev/null 2>&1 \
-            || gh release create built-main --title built-main --notes "Trees sealed for the machines that serve the project; head names the commit that stands." \
-            || gh release view built-main >/dev/null
-          gh release upload built-main --clobber "$tree"
-          gh release upload built-main --clobber head
-          gh release view built-main --json assets \
+          gh release view "$release" >/dev/null 2>&1 \
+            || gh release create "$release" --title "$release" --notes "Trees sealed for the machines that serve the project; head names the commit that stands." \
+            || gh release view "$release" >/dev/null
+          gh release upload "$release" --clobber "$tree"
+          gh release upload "$release" --clobber head
+          gh release view "$release" --json assets \
             --jq '[.assets[] | select(.name | endswith(".sealed"))] | sort_by(.createdAt) | reverse | .[10:][] | .name' \
-            | while read -r old; do gh release delete-asset built-main "$old" --yes; done
-          echo "publish: $tree on built-main, head $commit"
+            | while read -r old; do gh release delete-asset "$release" "$old" --yes; done
+          echo "publish: $tree on $release, head $commit"
