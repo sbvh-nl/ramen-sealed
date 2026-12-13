@@ -4,7 +4,7 @@ name: publish
 # 「[Opus 5.5] ramen, as the one commit of the branch incoming: master's for built-main, a pull」
 # 「[Opus 5.5] request's for built-pull-<number>, as the file release names it. It is put there as」
 # 「[Opus 5.5] mycelia asks for it (Ground-Institute/mycelia stands.d, seal.d): the tree, then head」
-# 「[Opus 5.5] naming its commit; the newest ten trees of a release are kept. A pull request that」
+# 「[Opus 5.5] naming its commit; the newest twenty trees of a release are kept. A pull request that」
 # 「[Opus 5.5] closed is pushed as the file closed, and its release goes, so mycelia, finding no」
 # 「[Opus 5.5] head there, follows main again.」
 on:
@@ -41,14 +41,18 @@ jobs:
             exit 0
           fi
           commit=$(tr -d '[:space:]' < head)
-          tree=$(ls ./*-"$commit".tar.gz.sealed)
-          [ "$(head -c 16 "$tree")" = "mycelia sealed 1" ] || { echo "publish: $tree is not a sealed tree"; exit 1; }
+          set -- ./*-"$commit".tar.gz.sealed
+          [ -f "$1" ] || { echo "publish: no tree of $commit"; exit 1; }
+          for tree; do
+            [ "$(head -c 16 "$tree")" = "mycelia sealed 1" ] || { echo "publish: $tree is not a sealed tree"; exit 1; }
+          done
           gh release view "$release" >/dev/null 2>&1 \
             || gh release create "$release" --title "$release" --notes "Trees sealed for the machines that serve the project; head names the commit that stands." \
             || gh release view "$release" >/dev/null
-          gh release upload "$release" --clobber "$tree"
+          # 「[Opus 5.5] Each tree of the commit, one a kind of machine, before head names it.」
+          gh release upload "$release" --clobber "$@"
           gh release upload "$release" --clobber head
           gh release view "$release" --json assets \
-            --jq '[.assets[] | select(.name | endswith(".sealed"))] | sort_by(.createdAt) | reverse | .[10:][] | .name' \
+            --jq '[.assets[] | select(.name | endswith(".sealed"))] | sort_by(.createdAt) | reverse | .[20:][] | .name' \
             | while read -r old; do gh release delete-asset "$release" "$old" --yes; done
-          echo "publish: $tree on $release, head $commit"
+          echo "publish: $* on $release, head $commit"
