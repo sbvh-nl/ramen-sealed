@@ -7,6 +7,9 @@ name: publish
 # 「[Opus 5.5] naming its commit; the newest twenty trees of a release are kept. A pull request that」
 # 「[Opus 5.5] closed is pushed as the file closed, and its release goes, so mycelia, finding no」
 # 「[Opus 5.5] head there, follows main again.」
+# "make sure to do it for ramen where ramen currently runs."
+# 「[Opus 5.5] A -stack branch's are put on built-<branch>, as master's are on built-main, and」
+# 「[Opus 5.5] do not close.」
 on:
   push:
     branches: [incoming]
@@ -32,10 +35,11 @@ jobs:
           case "$release" in
             built-main) ;;
             built-pull-[1-9]*) [ -z "$(printf '%s' "${release#built-pull-}" | tr -d 0-9)" ] || { echo "publish: $release is no release"; exit 1; } ;;
+            built-?*-stack) [ -z "$(printf '%s' "${release#built-}" | tr -d 'a-z0-9-')" ] || { echo "publish: $release is no release"; exit 1; } ;;
             *) echo "publish: $release is no release"; exit 1 ;;
           esac
           if [ -f closed ]; then
-            [ "$release" != built-main ] || { echo "publish: built-main does not close"; exit 1; }
+            case "$release" in built-pull-*) ;; *) echo "publish: $release does not close"; exit 1 ;; esac
             gh release delete "$release" --yes --cleanup-tag 2>/dev/null || true
             echo "publish: $release closed, and is gone"
             exit 0
