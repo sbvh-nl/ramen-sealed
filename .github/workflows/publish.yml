@@ -10,13 +10,16 @@ name: publish
 # "make sure to do it for ramen where ramen currently runs."
 # 「[Opus 5.5] A -stack branch's are put on built-<branch>, as master's are on built-main, and」
 # 「[Opus 5.5] do not close.」
+# "the Mac takes from main."
+# 「[Opus 5.6] A Mac's tree comes by itself, on incoming-macos, in a queue of its own. It is put beside the」
+# 「[Opus 5.6] others and head is left alone: Linux's names it, and may be a commit further by then.」
 on:
   push:
-    branches: [incoming]
+    branches: [incoming, incoming-macos]
 permissions:
   contents: write
 concurrency:
-  group: publish
+  group: publish-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
   built:
@@ -55,6 +58,10 @@ jobs:
             || gh release view "$release" >/dev/null
           # 「[Opus 5.5] Each tree of the commit, one a kind of machine, before head names it.」
           gh release upload "$release" --clobber "$@"
+          if [ "$GITHUB_REF_NAME" = incoming-macos ]; then
+            echo "publish: $* on $release, head left as it is"
+            exit 0
+          fi
           gh release upload "$release" --clobber head
           gh release view "$release" --json assets \
             --jq '[.assets[] | select(.name | endswith(".sealed"))] | sort_by(.createdAt) | reverse | .[20:][] | .name' \
